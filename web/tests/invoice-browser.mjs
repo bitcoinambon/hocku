@@ -114,16 +114,19 @@ try {
     await page.evaluateOnNewDocument((address) => {
       let connected = sessionStorage.getItem("invoice-test-connected") === "true";
       let chainId = "onyx-1";
-      const listeners = new Map();
       window.walletMode = "normal";
       window.walletRequests = [];
-      window.setTestChain = (value) => { chainId = value; listeners.get("changedNetwork")?.(); };
-      window.adena = {
-        GetAccount: async () => connected ? { code: 0, data: { address, chainId } } : { code: 1000 },
+      window.setTestChain = (value) => {
+        chainId = value;
+        window.dispatchEvent(new CustomEvent("ADENA_CHANGED_NETWORK"));
+      };
+      const wallet = {
+        GetAccount: async () => {
+          await window.holdAccountRead;
+          return connected ? { code: 0, data: { address, chainId } } : { code: 1000 };
+        },
         GetNetwork: async () => connected ? { code: 0, data: { chainId, rpcUrl: "https://rpc.onyx.testnets.gno.land" } } : { code: 1000 },
         AddEstablish: async () => { connected = true; sessionStorage.setItem("invoice-test-connected", "true"); return { code: 0 }; },
-        On: (event, listener) => listeners.set(event, listener),
-        Off: (event) => listeners.delete(event),
         DoContract: async (request) => {
           window.walletRequests.push(request);
           if (window.walletMode === "hold") await new Promise((resolve) => { window.approveWallet = resolve; });
@@ -133,6 +136,7 @@ try {
           return { code: 0, data };
         },
       };
+      setTimeout(() => { window.adena = wallet; }, 400);
     }, owners[signer]);
     return page;
   }
@@ -321,7 +325,7 @@ try {
     await button(owner, "Withdraw to wallet", true);
     await shots(owner, "goal-empty");
     await owner.evaluate(() => window.setTestChain("gnoland-1"));
-    await text(owner, "Switch to Onyx testnet");
+    await text(owner, "select Onyx (onyx-1)");
     await button(owner, "Withdraw to wallet", true);
     await shots(owner, "goal-wrong-network");
     for (const width of [767, 768, 1023, 1024]) {
@@ -331,11 +335,26 @@ try {
     assert.deepEqual(errors, []);
     console.log("PASS: signed P09 reserve and goal browser flows");
   } else {
+  const noWallet = await pageFor();
+  await noWallet.goto(base + "/app");
+  await text(noWallet, "Adena was not detected");
+  await noWallet.evaluate(() => { window.sameDocument = true; });
+  await click(noWallet, "Check again");
+  await text(noWallet, "Adena was not detected");
+  assert.equal(await noWallet.evaluate(() => window.sameDocument), true);
+  await noWallet.close();
+
   await owner.goto(base + "/app");
   await click(owner, "Connect Adena");
   await text(owner, "No invoices yet.");
-  await owner.goto(base + "/invoices/new");
+  await owner.evaluate(() => {
+    window.holdAccountRead = new Promise((resolve) => { window.releaseAccountRead = resolve; });
+    window.dispatchEvent(new Event("focus"));
+    document.querySelector('.workspace-sidebar a[href="/invoices/new"]').click();
+  });
   await button(owner, "Create invoice");
+  assert.ok(await owner.$(".wallet-feedback [title]"));
+  await owner.evaluate(() => window.releaseAccountRead());
   await owner.type('input[inputmode="decimal"]', "100.0000001");
   await click(owner, "Create invoice");
   await text(owner, "up to six decimal places");
@@ -368,7 +387,7 @@ try {
   await click(client, "Connect Adena");
   await button(client, "Pay invoice");
   await client.evaluate(() => window.setTestChain("gnoland-1"));
-  await text(client, "Switch to Onyx testnet");
+  await text(client, "select Onyx (onyx-1)");
   await button(client, "Pay invoice", true);
   assert.equal(await client.evaluate(() => window.walletRequests.length), 0);
   await client.evaluate(() => { window.setTestChain("onyx-1"); window.walletMode = "decline"; });

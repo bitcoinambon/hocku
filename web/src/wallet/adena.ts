@@ -25,6 +25,30 @@ declare global {
 
 export interface WalletIdentity { address: string; chainId: string; rpcUrl: string }
 
+export function getAdena(): Adena | undefined {
+  const wallet = window.adena;
+  if (typeof wallet?.GetAccount === "function" && typeof wallet.GetNetwork === "function" &&
+      typeof wallet.AddEstablish === "function" && typeof wallet.DoContract === "function") return wallet;
+}
+
+export function watchAdena(wallet: Adena, changed: () => void): () => void {
+  if (wallet.On && wallet.Off) {
+    wallet.On("changedAccount", changed);
+    wallet.On("changedNetwork", changed);
+    return () => {
+      wallet.Off?.("changedAccount", changed);
+      wallet.Off?.("changedNetwork", changed);
+    };
+  }
+  // Adena's injected On API wraps listeners and currently has no Off.
+  window.addEventListener("ADENA_CHANGED_ACCOUNT", changed, true);
+  window.addEventListener("ADENA_CHANGED_NETWORK", changed, true);
+  return () => {
+    window.removeEventListener("ADENA_CHANGED_ACCOUNT", changed, true);
+    window.removeEventListener("ADENA_CHANGED_NETWORK", changed, true);
+  };
+}
+
 const ADENA_ONYX_RPC = "https://onyx.rpc.onbloc.xyz/";
 
 export function onOnyx(identity: WalletIdentity): boolean {
@@ -40,6 +64,9 @@ export function onOnyx(identity: WalletIdentity): boolean {
 
 export async function readWallet(wallet: Adena): Promise<WalletIdentity | undefined> {
   const [account, network] = await Promise.all([wallet.GetAccount(), wallet.GetNetwork()]);
+  if (account.type === "WALLET_LOCKED" || network.type === "WALLET_LOCKED") {
+    throw new Error("Unlock Adena, then check the wallet again.");
+  }
   if (account.code === 1000 || network.code === 1000) return;
   if (account.code !== 0 || network.code !== 0 || !isAddress(account.data?.address) ||
       typeof network.data?.chainId !== "string" || typeof network.data.rpcUrl !== "string" ||

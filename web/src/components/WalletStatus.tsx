@@ -27,10 +27,9 @@ export function WalletStatus() {
     {missing && <a className="button button--secondary" href="https://docs.adena.app/user-guide/download" target="_blank" rel="noopener noreferrer">Install Adena</a>}
     <Button variant="tertiary" aria-disabled={busy} onClick={() => {
       if (busy) return;
-      if (missing && !window.adena) { window.location.reload(); return; }
-      void (connected || wrongNetwork ? refresh() : connect());
+      void (missing || connected || wrongNetwork || state.status === "error" ? refresh() : connect());
     }}>
-      {busy ? "Checking wallet…" : missing ? "Check again" : connected || wrongNetwork ? "Refresh wallet" : "Connect Adena"}
+      {busy ? "Checking wallet…" : missing || state.status === "error" ? "Check again" : connected || wrongNetwork ? "Refresh wallet" : "Connect Adena"}
     </Button>
   </div>;
 }
