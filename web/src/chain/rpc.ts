@@ -245,11 +245,19 @@ export class OnyxRpc {
   private async get(endpoint: string, parameters: Record<string, string> = {}) {
     const url = new URL(endpoint, ONYX_RPC + "/");
     url.search = new URLSearchParams(parameters).toString();
-    const response = await this.request(url, { signal: AbortSignal.timeout(8_000), cache: "no-store" });
-    if (!response.ok) throw new Error("Onyx RPC is unavailable.");
-    const payload = await response.json();
-    if (!payload.result || payload.error) throw new Error("Onyx RPC could not complete the request.");
-    return payload.result;
+    const signal = AbortSignal.timeout(8_000);
+    try {
+      const response = await this.request(url, { signal, cache: "no-store" });
+      if (!response.ok) throw new Error("Onyx RPC is unavailable.");
+      const payload = await response.json();
+      if (!payload.result || payload.error) throw new Error("Onyx RPC could not complete the request.");
+      return payload.result;
+    } catch (error) {
+      if (signal.aborted || (error instanceof Error && error.name === "TimeoutError")) {
+        throw new Error("Onyx RPC did not respond in time. Check the transaction status.");
+      }
+      throw error;
+    }
   }
 
   async height(): Promise<string> {
@@ -390,7 +398,9 @@ export class OnyxRpc {
     if (!isAddress(attempt.owner) || !/^hocku:[0-9a-f-]{36}$/.test(attempt.memo)) {
       throw new Error("Invalid operation identifier.");
     }
-    const height = attempt.height ?? await this.evalJSON(deployment,
+    // The realm records the committed height even when the wallet loses its
+    // reply or supplies a stale height. Attribute the operation there.
+    const height = await this.evalJSON(deployment,
       `GetOperationHeightJSON(address(${JSON.stringify(attempt.owner)}),${JSON.stringify(attempt.memo)})`);
     if (height === null) return;
     if (!validHeight(height)) throw new Error("Invalid operation receipt height.");

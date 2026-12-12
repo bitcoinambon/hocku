@@ -49,14 +49,14 @@ export function watchAdena(wallet: Adena, changed: () => void): () => void {
   };
 }
 
-const ADENA_ONYX_RPC = "https://onyx.rpc.onbloc.xyz/";
+const OFFICIAL_ONYX_RPC = "https://rpc.onyx.testnets.gno.land/";
 
 export function onOnyx(identity: WalletIdentity): boolean {
   if (identity.chainId !== ONYX_CHAIN) return false;
   try {
     // URL canonicalizes the default HTTPS port Adena may include.
     const rpc = new URL(identity.rpcUrl).href;
-    return rpc === new URL(ONYX_RPC).href || rpc === ADENA_ONYX_RPC;
+    return rpc === new URL(ONYX_RPC).href || rpc === OFFICIAL_ONYX_RPC;
   } catch {
     return false;
   }

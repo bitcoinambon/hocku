@@ -53,6 +53,8 @@ test("untrusted route keys cannot select a deployment and reads verify chain and
   await assert.rejects(mockRpc({ address: alice }).readInvoice(deployment, invoice.id), /manifest/);
   await assert.rejects(mockRpc().readInvoice(deployment, '"); Malicious()'), /Invalid invoice/);
   await assert.rejects(new OnyxRpc(async () => { throw new Error("offline"); }).readInvoice(deployment, invoice.id), /offline/);
+  await assert.rejects(new OnyxRpc(async () => { throw new DOMException("signal timed out", "TimeoutError"); }).height(),
+    /Onyx RPC did not respond in time/);
   assert.equal(explorerTransaction(deployment, hash), `https://explorer.example/tx/${hash}`);
   assert.throws(() => explorerTransaction({ ...deployment, explorerTxTemplate: "javascript:{hash}" }, hash));
 });
@@ -68,7 +70,7 @@ test("Adena reconnects and signs only for the current account on the pinned netw
   await connectWallet(extension);
   assert.deepEqual(await readWallet(extension), identity);
   const intent = { ...call, method: action.method, memo: "hocku:test" };
-  const officialWithPort = wallet({ ...identity, rpcUrl: `${ONYX_RPC}:443/` });
+  const officialWithPort = wallet({ ...identity, rpcUrl: "https://rpc.onyx.testnets.gno.land:443/" });
   await (await prepareCall(officialWithPort, identity, deployment, intent, () => true))();
   assert.equal(officialWithPort.requests.length, 1);
   const adenaIdentity = { ...identity, rpcUrl: "https://onyx.rpc.onbloc.xyz" };
@@ -208,6 +210,7 @@ test("a lost hash can be recovered from a receipt height and a unique committed 
   const matched = await rpc.readOperationProof(attempt, deployment);
   assert.equal(matched.hash, expectedHash);
   assert.equal(matched.owner, alice);
+  assert.deepEqual(await rpc.readOperationProof({ ...attempt, hash: expectedHash, height: "20" }, deployment), matched);
   event.pkg_path = "gno.land/r/other/hocku";
   assert.equal(await rpc.readOperationProof(attempt, deployment), undefined);
   event.pkg_path = deployment.realmPath;

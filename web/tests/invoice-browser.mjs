@@ -19,7 +19,7 @@ const reserve = process.env.HOCKU_BROWSER_RESERVE === "1";
 const visual = process.env.HOCKU_VISUAL;
 const mobile = process.env.HOCKU_VIEWPORT === "mobile";
 const realm = "gno.land/r/demo/hocku";
-const liveRpc = "https://rpc.onyx.testnets.gno.land";
+const liveRpc = "https://onyx.rpc.onbloc.xyz";
 const base = "http://127.0.0.1:4186";
 const captureDirectory = visual === "baseline" ? "baseline" : visual === "compare" ? "actual" : "e2e";
 const output = new URL(`../../docs/verifikasi/evidence/P10/${captureDirectory}/`, import.meta.url);
@@ -326,7 +326,8 @@ try {
     await shots(owner, "goal-empty");
     await owner.evaluate(() => window.setTestChain("gnoland-1"));
     await text(owner, "select Onyx (onyx-1)");
-    await button(owner, "Withdraw to wallet", true);
+    assert.equal(await owner.evaluate(() => [...document.querySelectorAll("button")].some(
+      (el) => el.textContent.trim() === "Withdraw to wallet" && !el.disabled)), false);
     await shots(owner, "goal-wrong-network");
     for (const width of [767, 768, 1023, 1024]) {
       await owner.setViewport({ width, height: 900, deviceScaleFactor: 1 });
@@ -428,8 +429,19 @@ try {
 
   await click(owner, "Create another invoice");
   await owner.waitForSelector('input[inputmode="decimal"]');
-  await owner.type('input[inputmode="decimal"]', "1");
+  await owner.type('input[inputmode="decimal"]', "10");
+  await text(owner, "8 GNOT"); await text(owner, "2 GNOT");
+  blockUnavailable = true;
+  await owner.evaluate(() => { window.walletMode = "lose"; });
   await click(owner, "Create invoice");
+  await text(owner, "Status unknown");
+  await button(owner, "Create invoice", true);
+  assert.equal(await owner.$(".share-link"), null);
+  assert.deepEqual(await owner.evaluate(() => window.walletRequests.map((request) =>
+    request.messages[0].value.args.slice(0, 3))), [["10000000", "2000", "0"]]);
+  await button(owner, "Check transaction");
+  blockUnavailable = false;
+  await click(owner, "Check transaction");
   await text(owner, "Invoice created");
   const canceledUrl = await owner.$eval(".share-link input", (element) => element.value);
   await owner.goto(base + "/app");

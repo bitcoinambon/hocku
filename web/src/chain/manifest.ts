@@ -1,5 +1,5 @@
 export const ONYX_CHAIN = "onyx-1";
-export const ONYX_RPC = "https://rpc.onyx.testnets.gno.land";
+export const ONYX_RPC = "https://onyx.rpc.onbloc.xyz";
 
 export interface Deployment {
   readonly key: string;
